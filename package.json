@@ -4,10 +4,12 @@
   "description": "Test project for web-llm-runner",
   "main": "index.js",
   "scripts": {
-    "dev": "vite"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "web-llm-runner": "^0.1.5"
+    "web-llm-runner": "^0.1.6"
   },
   "devDependencies": {
     "vite": "^5.4.21"

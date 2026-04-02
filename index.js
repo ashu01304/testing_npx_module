@@ -1,196 +1,148 @@
 import { WebLLM } from "web-llm-runner";
 
-// Initialize the model
-const model = new WebLLM();
+const llm = new WebLLM();
+let activeModel = null;
 
-const availableModels = model.models_available;
-let selectedModel = "Llama-3.1-8B-Instruct-q4f32_1-1k";
-let activeModelId = null;
-
-// Display persisted chat history correctly (if returning to the page)
-const chatBox = document.getElementById("chat-box");
-if (chatBox) {
-  model.loadContext().forEach(message => {
-    if (message.role === "assistant" && message.content === "typing...") return; // Skip temporary states
-    appendMessage(message);
-  });
-}
-
-function setStatus(message) {
-  const status = document.getElementById("download-status");
-  status.classList.remove("hidden");
-  status.textContent = message;
-}
-
-function clearStatus() {
-  document.getElementById("download-status").classList.add("hidden");
-  document.getElementById("download-status").textContent = "";
-}
-
-async function getDownloadedModels() {
-  const downloaded = [];
-  for (const modelId of availableModels) {
-    try {
-      if (await model.local_model_available(modelId)) {
-        downloaded.push(modelId);
-      }
-    } catch (err) {
-      console.error(`Failed to check cache for ${modelId}`, err);
-    }
-  }
-  return downloaded;
-}
+// Build Model Select
+const modelSelect = document.getElementById('model-select');
+llm.models_available.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m;
+    modelSelect.appendChild(opt);
+});
 
 async function refreshDownloadedModels() {
-  const listEl = document.getElementById("downloaded-models");
-  listEl.innerHTML = "<p class='status-text'>Checking downloaded models...</p>";
+    const list = document.getElementById('downloaded-list');
+    list.innerHTML = "<i>Checking local caches...</i>";
+    
+    // Concurrently check all models
+    const cachePromises = llm.models_available.map(async (m) => {
+        const cached = await llm.local_model_available(m);
+        return { id: m, cached };
+    });
+    const results = await Promise.all(cachePromises);
+    const cachedModels = results.filter(r => r.cached);
+    
+    list.innerHTML = "";
+    if (cachedModels.length === 0) {
+        list.innerHTML = "<p>No downloaded models.</p>";
+        return;
+    }
+    
+    cachedModels.forEach(r => {
+        const row = document.createElement('div');
+        row.className = "model-row";
+        const label = r.id === activeModel ? "<span class='active-label'>Active</span>" : "";
+        row.innerHTML = `
+            <div class="model-row-left">${r.id}</div>
+            <div class="model-row-right">
+                ${label}
+                <button class="primary-btn" id="delete-${r.id}">Delete</button>
+            </div>
+        `;
+        list.appendChild(row);
 
-  const downloadedModels = await getDownloadedModels();
+        document.getElementById(`delete-${r.id}`).addEventListener('click', async () => {
+            const btn = document.getElementById(`delete-${r.id}`);
+            btn.innerText = "Deleting...";
+            await llm.delete_model(r.id);
+            if (activeModel === r.id) activeModel = null;
+            refreshDownloadedModels();
+        });
+    });
+}
+document.getElementById('refresh-btn').addEventListener('click', refreshDownloadedModels);
+refreshDownloadedModels(); // Auto-refresh on mount
 
-  if (downloadedModels.length === 0) {
-    listEl.innerHTML = "<p class='status-text'>No models are currently cached.</p>";
-    return;
-  }
+// Trigger model download
+document.getElementById('download-btn').addEventListener('click', async () => {
+    const modelId = modelSelect.value;
+    const progressText = document.getElementById('progress-text');
+    const btn = document.getElementById('download-btn');
+    btn.disabled = true;
+    
+    try {
+        await llm.download_model(modelId, (progress) => {
+            progressText.innerText = progress;
+        });
+        progressText.innerText = "Model Downloaded and Ready!";
+        activeModel = modelId;
+        refreshDownloadedModels();
+    } catch (e) {
+        progressText.innerText = "Error: " + e.message;
+    }
+    btn.disabled = false;
+});
 
-  listEl.innerHTML = "";
-  downloadedModels.forEach((modelId) => {
-    const item = document.createElement("div");
-    item.className = "download-item";
+// Chat Bubbles Util
+function addUserMessage(boardId, text) {
+    const board = document.getElementById(boardId);
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble bubble-user';
+    bubble.textContent = text;
+    board.appendChild(bubble);
+    board.scrollTop = board.scrollHeight;
+}
 
-    const name = document.createElement("div");
-    name.className = "model-name";
-    name.textContent = modelId;
+function addAssistantBubble(boardId) {
+    const board = document.getElementById(boardId);
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble bubble-assistant';
+    board.appendChild(bubble);
+    board.scrollTop = board.scrollHeight;
+    return bubble;
+}
 
-    const actions = document.createElement("div");
-    actions.className = "model-actions";
+// Global Reset
+document.getElementById('reset-btn').addEventListener('click', () => {
+    llm.reset_chat();
+    document.getElementById('board-chat-stream').innerHTML = "";
+    document.getElementById('board-chat-no-stream').innerHTML = "";
+});
 
-    const deleteButton = document.createElement("button");
-    deleteButton.type = "button";
-    deleteButton.textContent = "Delete";
-    deleteButton.addEventListener("click", async () => {
-      deleteButton.disabled = true;
-      setStatus(`Deleting ${modelId}...`);
-      try {
-        await model.delete_model(modelId);
-        let finalStatus;
-        if (activeModelId === modelId) {
-          finalStatus = `Deleted cached files for ${modelId}. The current session can keep using the loaded model until you reload it.`;
-        } else {
-          finalStatus = `Deleted ${modelId}`;
+// Wire up the 4 Chat APIs
+const apis = ['chat-stream', 'chat-no-stream', 'generate-stream', 'generate-no-stream'];
+
+apis.forEach(api => {
+    const btn = document.getElementById(`btn-${api}`);
+    const input = document.getElementById(`input-${api}`);
+    const boardId = `board-${api}`;
+    
+    btn.addEventListener('click', async () => {
+        const text = input.value;
+        if (!text) return;
+        
+        addUserMessage(boardId, text);
+        input.value = "";
+        btn.disabled = true;
+        
+        const bubble = addAssistantBubble(boardId);
+        
+        try {
+            if (api === 'chat-stream') {
+                const gen = llm.chat_stream(text);
+                for await (const chunk of gen) bubble.textContent += chunk;
+            } else if (api === 'chat-no-stream') {
+                bubble.textContent = "⚙️ Executing...";
+                bubble.textContent = await llm.chat_no_stream(text);
+            } else if (api === 'generate-stream') {
+                const gen = llm.generate_stream(text);
+                for await (const chunk of gen) bubble.textContent += chunk;
+            } else if (api === 'generate-no-stream') {
+                bubble.textContent = "⚙️ Executing...";
+                bubble.textContent = await llm.generate_no_stream(text);
+            }
+        } catch (e) {
+            bubble.textContent = "Error: " + e.message;
         }
-        await refreshDownloadedModels();
-        setStatus(finalStatus);
-      } catch (err) {
-        console.error(err);
-        setStatus(`Failed to delete ${modelId}. See console for details.`);
-        deleteButton.disabled = false;
-      }
+        
+        btn.disabled = false;
+        const b = document.getElementById(boardId);
+        b.scrollTop = b.scrollHeight;
     });
 
-    if (activeModelId === modelId) {
-      const active = document.createElement("span");
-      active.className = "status-text";
-      active.textContent = "Active";
-      actions.appendChild(active);
-    }
-
-    actions.appendChild(deleteButton);
-    item.appendChild(name);
-    item.appendChild(actions);
-    listEl.appendChild(item);
-  });
-}
-
-async function initializeWebLLMEngine() {
-  setStatus("Starting model download / load...");
-  selectedModel = document.getElementById("model-selection").value;
-
-  await model.download_model(selectedModel, (progressMsg) => {
-    console.log("initialize:", progressMsg);
-    setStatus(progressMsg);
-  });
-
-  activeModelId = selectedModel;
-  await refreshDownloadedModels();
-}
-
-async function onMessageSend() {
-  const input = document.getElementById("user-input").value.trim();
-  if (input.length === 0) {
-    return;
-  }
-  document.getElementById("send").disabled = true;
-
-  appendMessage({ content: input, role: "user" });
-
-  document.getElementById("user-input").value = "";
-  document.getElementById("user-input").setAttribute("placeholder", "Generating...");
-
-  appendMessage({ content: "typing...", role: "assistant" });
-
-  try {
-    let curMessage = "";
-    const generator = model.chat_stream(input);
-    for await (const textChunk of generator) {
-      curMessage += textChunk;
-      updateLastMessage(curMessage);
-    }
-  } catch (err) {
-    console.error(err);
-    updateLastMessage("Error generating response.");
-  }
-
-  document.getElementById("send").disabled = false;
-  document.getElementById("user-input").setAttribute("placeholder", "Type your message...");
-}
-
-function appendMessage(message) {
-  const chatBox = document.getElementById("chat-box");
-  const container = document.createElement("div");
-  container.classList.add("message-container");
-  const newMessage = document.createElement("div");
-  newMessage.classList.add("message");
-  newMessage.textContent = message.content;
-
-  if (message.role === "user") {
-    container.classList.add("user");
-  } else {
-    container.classList.add("assistant");
-  }
-
-  container.appendChild(newMessage);
-  chatBox.appendChild(container);
-  chatBox.scrollTop = chatBox.scrollHeight;
-}
-
-function updateLastMessage(content) {
-  const messageDoms = document.getElementById("chat-box").querySelectorAll(".message");
-  const lastMessageDom = messageDoms[messageDoms.length - 1];
-  lastMessageDom.textContent = content;
-}
-
-/*************** UI binding ***************/
-availableModels.forEach((modelId) => {
-  const option = document.createElement("option");
-  option.value = modelId;
-  option.textContent = modelId;
-  document.getElementById("model-selection").appendChild(option);
+    input.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') btn.click();
+    });
 });
-document.getElementById("model-selection").value = selectedModel;
-
-document.getElementById("download").addEventListener("click", function () {
-  initializeWebLLMEngine().then(() => {
-    document.getElementById("send").disabled = false;
-    clearStatus();
-  });
-});
-
-document.getElementById("send").addEventListener("click", function () {
-  onMessageSend();
-});
-
-document.getElementById("refresh-downloads").addEventListener("click", function () {
-  refreshDownloadedModels().catch(console.error);
-});
-
-refreshDownloadedModels().catch(console.error);

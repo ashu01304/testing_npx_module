@@ -1,38 +1,83 @@
-<!doctype html>
-<html>
-  <head>
-    <title>Simple Chatbot</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta charset="UTF-8" />
-    <link rel="stylesheet" href="./index.css" />
-  </head>
-
-  <body>
-    <p>Step 1: Initialize WebLLM and Download Model</p>
-    <div class="download-container">
-      <select id="model-selection"></select>
-      <button id="download">Download</button>
-    </div>
-    <p id="download-status" class="hidden"></p>
-
-    <div class="downloads-panel">
-      <div class="downloads-panel-header">
-        <p>Downloaded Models</p>
-        <button id="refresh-downloads" type="button">Refresh</button>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>API Test Module</title>
+  <link rel="stylesheet" href="./index.css">
+</head>
+<body>
+  <div class="app-container">
+    <div class="step-container">
+      <h3>Step 1: Initialize WebLLM and Download Model</h3>
+      <div class="row">
+        <select id="model-select"></select>
+        <button id="download-btn" class="primary-btn">Download</button>
       </div>
-      <div id="downloaded-models" class="downloads-list"></div>
+      <div id="progress-text" class="progress-text"></div>
     </div>
 
-    <p>Step 2: Chat</p>
-    <div class="chat-container">
-      <div id="chat-box" class="chat-box"></div>
-      <div id="chat-stats" class="chat-stats hidden"></div>
-      <div class="chat-input-container">
-        <input type="text" id="user-input" placeholder="Type a message..." />
-        <button id="send" disabled>Send</button>
+    <div class="step-container downloaded-models-box">
+      <div class="row header-row">
+        <h4>Downloaded Models</h4>
+        <button id="refresh-btn" class="primary-btn">Refresh</button>
+      </div>
+      <div class="downloaded-list" id="downloaded-list">
       </div>
     </div>
 
-    <script src="./index.js" type="module"></script>
-  </body>
+    <hr style="margin: 30px 0; border: 0; border-top: 1px solid #ddd;"/>
+    
+    <div class="row" style="justify-content: flex-start; gap: 20px;">
+      <h3>Step 2: API Endpoints</h3>
+      <button id="reset-btn" class="primary-btn" style="background-color: #dc3545;">Reset Chat History</button>
+    </div>
+    <br/>
+    
+    <div class="chat-wrapper">
+      <h4>Chat Stream (Stateful)</h4>
+      <div class="chat-container">
+        <div class="message-board" id="board-chat-stream"></div>
+        <div class="input-row">
+          <input type="text" id="input-chat-stream" placeholder="Type your message..." />
+          <button id="btn-chat-stream">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="chat-wrapper">
+      <h4>Chat No Stream (Stateful)</h4>
+      <div class="chat-container">
+        <div class="message-board" id="board-chat-no-stream"></div>
+        <div class="input-row">
+          <input type="text" id="input-chat-no-stream" placeholder="Type your message..." />
+          <button id="btn-chat-no-stream">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="chat-wrapper">
+      <h4>Generate Stream (Stateless)</h4>
+      <div class="chat-container">
+        <div class="message-board" id="board-generate-stream"></div>
+        <div class="input-row">
+          <input type="text" id="input-generate-stream" placeholder="Type your message..." />
+          <button id="btn-generate-stream">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="chat-wrapper">
+      <h4>Generate No Stream (Stateless)</h4>
+      <div class="chat-container">
+        <div class="message-board" id="board-generate-no-stream"></div>
+        <div class="input-row">
+          <input type="text" id="input-generate-no-stream" placeholder="Type your message..." />
+          <button id="btn-generate-no-stream">Send</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script type="module" src="./index.js"></script>
+</body>
 </html>
