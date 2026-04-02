@@ -62,9 +62,8 @@ html {
 }
 
 .download-item .model-actions {
-  display: flex;
-  gap: 8px;
-  flex: 0 0 auto;
+  display:contents;
+  gap: 6px;
 }
 
 .chat-container {
